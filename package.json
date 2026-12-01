@@ -1,0 +1,38 @@
+{
+  "name": "alai-muearai",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "deploy": "npm run build && wrangler deploy --env dev --var DD_GIT_COMMIT_SHA:$(git rev-parse HEAD) --var DD_GIT_REPOSITORY_URL:https://github.com/nuttea/alai-muearai",
+    "//": "deploy stamps DD_GIT_COMMIT_SHA / DD_GIT_REPOSITORY_URL (Datadog unified service tagging) from the local repo at deploy time; the GitHub Actions workflow (.github/workflows/deploy-dev.yml) does the same with github.sha.",
+    "db:local": "wrangler d1 migrations apply DB --local"
+  },
+  "dependencies": {
+    "@datadog/browser-logs": "7.18.0",
+    "@datadog/browser-rum": "^7.18.0",
+    "jose": "^6.0.0",
+    "onnxruntime-web": "^1.23.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@playwright/test": "^1.65.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "jpeg-js": "^0.4.4",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0",
+    "vitest": "^5.1.0",
+    "wrangler": "^4.0.0"
+  }
+}

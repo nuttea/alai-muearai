@@ -1,0 +1,135 @@
+# Security scanning: secrets, dependencies, static analysis.
+#
+# Runs on every push to main, weekly, on demand, and on pull requests. Findings
+# open as repository alerts (CodeQL, Semgrep, Dependabot) or fail the job
+# outright (secrets in history, known high/critical dependency vulnerabilities).
+# No deploy is triggered from here.
+#
+# Pull requests from forks and from Dependabot get a READ-ONLY token, so the
+# jobs that upload results or comment on the pull request (gitleaks, CodeQL,
+# Semgrep) run only on push/schedule/manual events; pull requests get the
+# dependency checks, which need no write access.
+#
+# Tags: security, scanning, secrets, dependencies, codeql, semgrep, gitleaks
+# Model: glm-5.4 (ZCode)
+# Related: deploy-dev.yml, deploy-prod.yml, SECURITY.md, THIRD_PARTY_NOTICES.md,
+#   tests/worker/observability.test.ts (config privacy guard)
+
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly, 03:30 UTC (10:30 Bangkok) on Mondays.
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secrets in history
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Personal repositories do not need a GITLEAKS_LICENSE.
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependencies:
+    name: Dependency vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Known vulnerabilities (fail on high or critical)
+        run: npm audit --audit-level=high
+
+  dependency-review:
+    name: New dependencies in this pull request
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Dependency review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  codeql:
+    name: CodeQL (JavaScript and TypeScript)
+    # Uploading results needs code scanning, which is free on public repos only.
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"
+
+  semgrep:
+    name: Semgrep security rules
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:1.187.0
+    steps:
+      # The container runs as root; let git read the checkout actions made.
+      - name: Trust the checkout directory
+        run: git config --global --add safe.directory '*'
+      - name: Checkout
+        uses: actions/checkout@v4
+      # --error fails the job on any finding. Two findings are false positives
+      # and carry a `nosemgrep` comment with the reason at the line itself.
+      - name: Scan
+        run: >
+          semgrep scan --metrics=off --disable-version-check --error
+          --config p/security-audit --config p/typescript --config p/javascript
+          --config p/secrets --config p/owasp-top-ten --config p/cwe-top-25
+          --config p/react --config p/xss --config p/sql-injection
+          --config p/jwt --config p/default
+          --sarif --output semgrep.sarif src scripts e2e
+      - name: Upload findings to the Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep

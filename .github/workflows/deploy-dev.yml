@@ -1,0 +1,131 @@
+# Deploys the dev environment on every push to main.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  — Cloudflare API token with Workers Scripts:Edit +
+#                           D1:Edit (+ Workers Observability write if used)
+#   CLOUDFLARE_ACCOUNT_ID — the account id that owns the Worker and the
+#                           D1 database (the value lives only in that secret)
+#
+# Deploys are the SAME wrangler env (`--env dev`, wrangler.jsonc) used
+# locally: own D1 database (alai-muearai-db-dev), own rate limits, own vars —
+# never the production/top-level Worker. Only wrangler.jsonc's `main`
+# (src/worker/index.ts) is ever deployed: a guard step asserts it before the
+# deploy, so the local-test entry point that accepts Cloudflare's always-pass
+# Turnstile TEST secret (src/worker/index.local-test.ts, started by the
+# Playwright webServer below) can never be what this job ships.
+#
+# Tags: ci, deploy, e2e, turnstile, cloudflare-workers, bilingual
+# Model: glm-5.4 (ZCode)
+# Related: wrangler.jsonc, src/worker/index.ts, src/worker/index.local-test.ts,
+#   playwright.config.ts, e2e/fixtures.ts, tests/worker/turnstile.test.ts,
+#   docs/runbook.md
+#
+# Datadog unified service tagging:
+# DD_GIT_COMMIT_SHA / DD_GIT_REPOSITORY_URL are injected at deploy time from
+# the pushed commit so APM traces and logs carry the exact git source.
+
+name: Deploy dev
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
+
+jobs:
+  deploy-dev:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: "Guard: deploy only the normal entry point"
+        # The local-test entry point (accepts the always-pass Turnstile test
+        # secret) must never be deployable: wrangler deploys wrangler.jsonc's
+        # `main`, so fail the job unless it is the normal entry point.
+        run: |
+          MAIN=$(grep -E '^[[:space:]]*"main"' wrangler.jsonc | head -n 1)
+          echo "wrangler.jsonc main line: ${MAIN}"
+          echo "${MAIN}" | grep -q 'src/worker/index.ts'
+
+      - name: Deploy dev Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wrangler-version: "4.162.0"
+          command: >-
+            deploy --env dev
+            --var DD_GIT_COMMIT_SHA:${{ github.sha }}
+            --var DD_GIT_REPOSITORY_URL:https://github.com/${{ github.repository }}
+
+  # Browser journeys against the LOCAL worker only (Playwright's webServer:
+  # build + local D1 + wrangler dev on 127.0.0.1:8797 with the LOCAL-TEST
+  # entry point src/worker/index.local-test.ts and the official always-pass
+  # Turnstile TEST keys — the deployable entry point refuses that secret).
+  # A separate job on purpose: it depends on live CDNs
+  # (Cloudflare Turnstile, Google GIS), so a flaky third party must not hold
+  # the dev deploy — but a red run here means the phone-first journeys broke.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Write throwaway E2E vars
+        # `.dev.vars.e2e` is git-ignored so real secrets can never be committed,
+        # so CI writes its own. Everything here is public or single-use: the
+        # worker runs on 127.0.0.1 against a local D1 simulator, and the
+        # Turnstile pair is Cloudflare's documented always-pass TEST keys.
+        run: |
+          cat > .dev.vars.e2e <<'EOF'
+          SESSION_SECRET=ci-e2e-throwaway-session-secret-0000000000
+          GUEST_RECOVERY_SECRET=ci-e2e-throwaway-recovery-secret-000000
+          TURNSTILE_SITE_KEY=1x00000000000000000000AA
+          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+          TURNSTILE_EXPECTED_HOSTNAMES=localhost,127.0.0.1,example.com
+          PUBLIC_ORIGINS=
+          EOF
+
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+
+      # All three projects: chromium (desktop, Thai), phone, chromium-en
+      # (desktop, English). The UI sign-up journeys run in `chromium` only, so
+      # the English project adds no account creation against the 5/minute cap.
+      - name: Run E2E (desktop Thai + phone + desktop English projects)
+        run: npx playwright test
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore

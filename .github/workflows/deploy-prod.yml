@@ -1,0 +1,88 @@
+# Deploys PRODUCTION on demand or when a release is published.
+#
+# Requires two repository secrets (Settings → Secrets and variables →
+# Actions), plus the Worker's own secrets set once with `wrangler secret put`
+# (see docs/runbook.md section 3):
+#   CLOUDFLARE_API_TOKEN  — token allowed to deploy Workers
+#   CLOUDFLARE_ACCOUNT_ID — the account id that owns the Worker and D1
+#
+# Production is the TOP-LEVEL environment of wrangler.jsonc (no --env). It
+# deploys with its own database, rate limits and Turnstile hostnames, and
+# public statistics off. The same checks as a dev deploy run first, and the
+# deploy is followed by a live health check. Rollback: docs/runbook.md
+# section 5 (a Worker version, not a re-deploy of old configuration).
+#
+# The `production` environment lets the repository owner require a review
+# before this runs (Settings → Environments → production → protection rules).
+#
+# Tags: ci, deploy, production, cloudflare-workers, health-check
+# Model: glm-5.4 (ZCode)
+# Related: deploy-dev.yml, ci.yml, security.yml, docs/runbook.md, wrangler.jsonc
+
+name: Deploy production
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build
+        run: npm run build
+
+      - name: "Guard: deploy only the normal entry point"
+        run: |
+          MAIN=$(grep -E '^[[:space:]]*"main"' wrangler.jsonc | head -n 1)
+          echo "wrangler.jsonc main line: ${MAIN}"
+          echo "${MAIN}" | grep -q 'src/worker/index.ts'
+
+      - name: Deploy production Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wrangler-version: "4.162.0"
+          command: >-
+            deploy
+            --var DD_ENV:production
+            --var DD_GIT_COMMIT_SHA:${{ github.sha }}
+            --var DD_GIT_REPOSITORY_URL:https://github.com/${{ github.repository }}
+
+      - name: Live health check
+        run: |
+          URL="https://alai-muearai.dd-labs.workers.dev"
+          for attempt in 1 2 3 4 5 6; do
+            BODY=$(curl -fsS --max-time 20 "$URL/health") && break
+            sleep 5
+          done
+          echo "health: $BODY"
+          test "$BODY" = '{"status":"ok"}'

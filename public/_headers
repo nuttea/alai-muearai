@@ -1,0 +1,19 @@
+# Security headers for every STATIC answer (the SPA's HTML, fonts, icons,
+# the OCR runtime). Worker answers (the API, /health) get the same set from
+# src/worker/http.ts. Format: https://developers.cloudflare.com/workers/static-assets/headers/
+#
+# The HTML document carries the sign-in and account controls, so anti-framing
+# and referrer policy matter here, not only on the API. `frame-ancestors` is
+# the only CSP directive on purpose: a full script/resource policy would
+# break Turnstile and Google Sign-In until each is audited.
+#
+# Tags: security, headers, static-assets, clickjacking
+# Model: glm-5.4 (ZCode)
+# Related: src/worker/http.ts (withSecurityHeaders), tests/worker/securityHeaders.test.ts
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

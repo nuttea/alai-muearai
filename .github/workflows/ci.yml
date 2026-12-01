@@ -1,0 +1,98 @@
+# Continuous integration for pull requests and manual runs.
+#
+# Pushes to main are NOT handled here on purpose: the "Deploy dev" workflow
+# already typechecks, tests, builds and runs the browser suite on every push.
+# This workflow carries no secrets: it is safe to run on pull requests from
+# forks. It uses the LOCAL-TEST Worker entry point (Cloudflare's always-pass
+# Turnstile TEST keys), never a deployed environment.
+#
+# Tags: ci, typecheck, test, build, e2e, pull-request
+# Model: glm-5.4 (ZCode)
+# Related: deploy-dev.yml, security.yml, package.json, playwright.config.ts,
+#   .dev.vars.e2e (written below; git-ignored), docs/runbook.md
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    name: Browser tests (desktop, English, phone)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+
+      # `.dev.vars.e2e` is git-ignored so real secrets can never be committed,
+      # so CI writes its own. Everything here is public or single-use: the
+      # worker runs on 127.0.0.1 against a local D1 simulator, and the
+      # Turnstile pair is Cloudflare's documented always-pass TEST keys.
+      - name: Write throwaway E2E vars
+        run: |
+          cat > .dev.vars.e2e <<'EOF'
+          SESSION_SECRET=ci-e2e-throwaway-session-secret-0000000000
+          GUEST_RECOVERY_SECRET=ci-e2e-throwaway-recovery-secret-000000
+          TURNSTILE_SITE_KEY=1x00000000000000000000AA
+          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+          TURNSTILE_EXPECTED_HOSTNAMES=localhost,127.0.0.1,example.com
+          PUBLIC_ORIGINS=
+          EOF
+
+      - name: Run browser tests
+        run: npx playwright test
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore
