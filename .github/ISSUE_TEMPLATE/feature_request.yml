@@ -1,0 +1,57 @@
+# Feature request · ข้อเสนอฟีเจอร์
+# Tags: community, issue-forms
+# Model: glm-5.4 (ZCode)
+# Related: CONTRIBUTING.md, bug_report.yml, docs/decisions.md
+name: "ข้อเสนอ · Feature request"
+description: "Something would make this more useful · อยากให้เพิ่มหรือปรับปรุงอะไร"
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ขอบคุณสำหรับข้อเสนอ · Thank you for the suggestion.
+
+        โครงการนี้เก็บเฉพาะอะไหล่ที่ต้องรอ และคุ้มครองความเป็นส่วนตัวของเจ้าของรถเป็นอันดับแรก
+        This project tracks the parts owners have to wait for, and privacy for owners comes first.
+        **ห้ามแนบข้อมูลส่วนตัว** (VIN, ป้ายทะเบียน, เลขออเดอร์, รหัสกู้คืน) — no personal data here either.
+  - type: textarea
+    id: problem
+    attributes:
+      label: "ปัญหาที่คุณเจอ · The problem you face"
+      description: "What is hard or missing today · วันนี้อะไรยากหรือขาดหายไป"
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: "สิ่งที่อยากให้เปลี่ยน · The change you would like"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "ส่วนของแอป · Part of the app"
+      options:
+        - "Reporting a part I am waiting for / รายงานอะไหล่ที่รอ"
+        - "Updating when a part arrived or the repair finished / อัปเดตเมื่ออะไหล่มาหรือซ่อมเสร็จ"
+        - "Insights and comparisons / สถิติและการเทียบ"
+        - "Sign in and account / เข้าสู่ระบบและบัญชี"
+        - "Shops and body shops / ศูนย์บริการและอู่"
+        - "Language or wording / ภาษาหรือถ้อยคำ"
+        - "Other / อื่น ๆ"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "ทางเลือกอื่นที่ลองหรือคิดไว้ (ไม่บังคับ) · Alternatives you tried or considered (optional)"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "ก่อนส่ง · Before you submit"
+      options:
+        - label: "ข้อเสนอนี้ไม่ต้องการให้เปิดเผยข้อมูลที่ระบุตัวรถหรือเจ้าของรถ — This does not ask for anything that would identify a car or an owner."
+          required: true
+        - label: "ฉันค้นหาแล้วว่ายังไม่มีใครเสนอเรื่องนี้ — I searched the existing issues for this idea."
+          required: true

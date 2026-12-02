@@ -1,0 +1,149 @@
+# Deploys PRODUCTION — on demand from main, or when a release is published.
+#
+# Requires two repository secrets (Settings → Secrets and variables →
+# Actions), plus the Worker's own secrets set once with `wrangler secret put`
+# (see docs/runbook.md section 3):
+#   CLOUDFLARE_API_TOKEN  — token allowed to deploy Workers
+#   CLOUDFLARE_ACCOUNT_ID — the account id that owns the Worker and D1
+#
+# Production is the TOP-LEVEL environment of wrangler.jsonc (no --env). It
+# deploys with its own database, rate limits and Turnstile hostnames, and
+# public statistics off.
+#
+# THE GATE (a security review found the earlier version ungated):
+#   - a manual run is accepted from the `main` branch only;
+#   - a release deploys only if its tagged commit is on `main`;
+#   - typecheck, unit tests, build, the browser suite, a secrets scan and a
+#     dependency audit must all pass BEFORE anything is deployed;
+#   - the job uses the `production` ENVIRONMENT. Its approval rule is
+#     configured on GitHub (Settings → Environments → production → required
+#     reviewers), not in this file: declaring the environment here does not
+#     protect anything by itself.
+#
+# Rollback: docs/runbook.md section 5 (a Worker version, not a re-deploy of
+# old configuration).
+#
+# Tags: ci, deploy, production, cloudflare-workers, health-check, gate
+# Model: glm-5.4 (ZCode)
+# Related: deploy-dev.yml, ci.yml, security.yml, docs/runbook.md, wrangler.jsonc
+
+name: Deploy production
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    # Never from another branch, never for a Dependabot or fork ref.
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The deployed commit must be on main
+        run: |
+          git fetch origin main
+          if git merge-base --is-ancestor HEAD origin/main; then
+            echo "commit $(git rev-parse --short HEAD) is on main"
+          else
+            echo "::error::this commit is not on main — production deploys only what main contains"
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build
+        run: npm run build
+
+      - name: Known dependency vulnerabilities (fail on high or critical)
+        run: npm audit --audit-level=high
+
+      - name: Secrets in history
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+
+      # `.dev.vars.e2e` is git-ignored so real secrets can never be committed,
+      # so CI writes its own. Everything here is public or single-use: the
+      # worker runs on 127.0.0.1 against a local D1 simulator, and the
+      # Turnstile pair is Cloudflare's documented always-pass TEST keys.
+      - name: Write throwaway E2E vars
+        run: |
+          cat > .dev.vars.e2e <<'EOF'
+          SESSION_SECRET=ci-e2e-throwaway-session-secret-0000000000
+          GUEST_RECOVERY_SECRET=ci-e2e-throwaway-recovery-secret-000000
+          TURNSTILE_SITE_KEY=1x00000000000000000000AA
+          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+          TURNSTILE_EXPECTED_HOSTNAMES=localhost,127.0.0.1,example.com
+          PUBLIC_ORIGINS=
+          EOF
+
+      - name: Browser tests (desktop, English, phone)
+        run: npx playwright test
+
+      - name: Upload browser traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-production-deploy
+          path: test-results/
+          if-no-files-found: ignore
+
+      - name: "Guard: deploy only the normal entry point"
+        run: |
+          MAIN=$(grep -E '^[[:space:]]*"main"' wrangler.jsonc | head -n 1)
+          echo "wrangler.jsonc main line: ${MAIN}"
+          echo "${MAIN}" | grep -q 'src/worker/index.ts'
+
+      - name: Deploy production Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wrangler-version: "4.162.0"
+          command: >-
+            deploy
+            --var DD_ENV:production
+            --var DD_GIT_COMMIT_SHA:${{ github.sha }}
+            --var DD_GIT_REPOSITORY_URL:https://github.com/${{ github.repository }}
+
+      - name: Live health check
+        run: |
+          URL="https://alai-muearai.dd-labs.workers.dev"
+          for attempt in 1 2 3 4 5 6; do
+            BODY=$(curl -fsS --max-time 20 "$URL/health") && break
+            sleep 5
+          done
+          echo "health: $BODY"
+          test "$BODY" = '{"status":"ok"}'

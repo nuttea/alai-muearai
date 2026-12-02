@@ -1,0 +1,253 @@
+/*
+ * Phone-first additions (2026-11): sign-in gate, privacy page, responsive
+ * parts list, and the rest of the mobile pass. Loaded AFTER styles.css, so
+ * a rule here with the same specificity wins.
+ *
+ * Tags: css, mobile, responsive, touch-targets, accessibility
+ * Model: glm-5.3-flash
+ * Related: src/client/styles.css, src/client/pages/ClaimDetailPage.tsx,
+ *          src/client/components/SessionGate.tsx, src/client/pages/PrivacyPage.tsx
+ */
+
+/* ---------------------------------------------------------------------------
+   New components
+ ------------------------------------------------------------------------- */
+
+/* Moving focus to <main> on a route change must not draw a ring around the
+   whole page. Keyboard users still get rings on the controls themselves. */
+.shell-main:focus,
+.shell-main:focus-visible { outline: none; }
+
+.hero-note { flex-basis: 100%; font-size: 13.5px; color: var(--text-muted); }
+
+.auth-optional { text-align: left; border-top: 1px solid var(--border); padding-top: 4px; }
+.auth-optional > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.auth-optional > summary:hover { color: var(--text); }
+.auth-optional-body {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding-top: 6px;
+  text-align: center;
+}
+.auth-privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.privacy-page { display: grid; gap: 18px; }
+.privacy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+}
+.privacy-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.claim-filter { margin-bottom: 4px; }
+.install-tip { margin-top: 14px; font-size: 13.5px; color: var(--text-muted); }
+.install-tip > summary { cursor: pointer; font-weight: 600; }
+.danger-zone { border-left: 3px solid var(--bad); margin-top: 16px; }
+.shell-footer-links { display: inline-flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.shell-footer-links a { color: var(--text-muted); text-underline-offset: 3px; }
+.signout-short { display: none; }
+
+/* Parts on the claim page: ONE list for every width. Wide screens get
+   aligned columns; phones (see the media query) get labelled cells and a
+   full-width action, so "Arrived" is never hidden off the right edge. */
+.parts-list-card { overflow: hidden; }
+.parts-list-head,
+.part-line {
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 1.5fr) minmax(110px, 1.2fr) minmax(100px, 1fr)
+    minmax(90px, 0.9fr) minmax(150px, 1.4fr);
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px 16px;
+}
+.parts-list-head {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.part-line { border-bottom: 1px solid var(--border); font-size: 14px; }
+.part-line:last-child { border-bottom: 0; }
+.part-cell { min-width: 0; }
+.part-cell .field-overdue,
+.part-cell .faint { font-size: 12px; margin-top: 2px; }
+.part-cell-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.part-cell-action { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.part-quick { flex-direction: column; align-items: stretch; gap: 6px; }
+.part-quick input[type='date'] { width: 100%; }
+.part-quick .field-error { flex-basis: 100%; }
+
+/* Long user text (shop names, notes, part names) must wrap inside its
+   column instead of pushing the page wider than the screen. */
+.dl-row > *, .claim-title, .claim-meta > *, .admin-row-main, .account-email, .note-card p,
+.missing-list li, .detail-title, .key-manage-lede {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Collapsible sections: the whole row is a comfortable tap target. */
+.ocr-shortcut > summary, .optional-details > summary, .part-more > summary,
+.auth-optional > summary, .install-tip > summary {
+  min-height: 44px;
+  padding-block: 11px;
+}
+
+/* The OCR panel sits inside the form card inside a disclosure: drop the
+   doubled card chrome so the review rows keep the phone's full width. */
+.ocr-shortcut[open] { padding-bottom: 8px; }
+.ocr-shortcut > div > .card { background: transparent; border: 0; padding: 12px 0 0; }
+
+/* ---------------------------------------------------------------------------
+   Phones
+ ------------------------------------------------------------------------- */
+
+@media (max-width: 760px) {
+  /* Header: two short rows — brand, language and account on the first, the
+     section links on the second. The single-row header overflowed to ~414px
+     on a 390px screen once signed in and pushed "Sign out" off-screen. */
+  .shell-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 56px;
+    padding: 6px 16px 0;
+    gap: 0 10px;
+  }
+  .brand { flex: 1 1 auto; min-width: 0; margin-right: 0; gap: 8px; }
+  .brand-mark { width: 34px; height: 34px; }
+  .brand-th { font-size: 15px; white-space: nowrap; }
+  .brand-en { display: none; }
+  .nav-auth { margin-left: auto; gap: 8px; }
+  .whoami { gap: 6px; }
+  .whoami-name { display: none; }
+  .signout-full { display: none; }
+  .signout-short { display: inline; }
+  .whoami-id { display: inline-flex; align-items: center; min-height: 44px; }
+  .nav {
+    order: 3;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-link { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
+
+  .shell-main { padding: 24px 16px 64px; }
+  .card-pad { padding: 20px 16px; }
+  .center-page { margin-top: 16px; }
+  .auth-card { padding: 24px 16px; gap: 16px; }
+
+  /* iOS zooms into any field under 16px on focus. */
+  input[type='text'],
+  input[type='date'],
+  input[type='search'],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Touch targets of at least 44px for everything tapped: every button,
+     including the primary ones (the sign-in CTA measured 40.8px). */
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 44px; padding: 10px 16px; }
+  .chip { min-height: 44px; display: inline-flex; align-items: center; }
+  .lang-toggle .chip { min-height: 44px; padding: 6px 12px; }
+  .seg-btn { min-height: 44px; }
+  .loaner-radio, .ocr-review-include { min-height: 44px; display: inline-flex; align-items: center; }
+  .recover-toggle { min-height: 48px; }
+  .auth-privacy-link { min-height: 44px; }
+  .whoami .btn-sm { padding: 8px 10px; font-size: 12.5px; }
+  .confirm-pair { flex-wrap: wrap; }
+  .confirm-pair .btn-sm { flex: 1 1 auto; }
+  .rotate-row, .recover-actions, .detail-actions, .form-actions { flex-wrap: wrap; }
+  .detail-actions > .btn, .recover-actions > .btn, .rotate-row .confirm-pair { flex: 1 1 auto; }
+
+  /* Parts list becomes labelled cards with a full-width action. */
+  .parts-list-head { display: none; }
+  .part-line { grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; }
+  .part-cell-name {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .part-cell[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  .part-cell-action { grid-column: 1 / -1; }
+  .part-cell-action .btn { width: 100%; min-height: 48px; }
+  .quick-date { width: 100%; }
+  .quick-date input[type='date'] { flex: 1 1 160px; }
+  /* …but not inside the part row, which is a COLUMN: there a 160px flex
+     basis became the input's HEIGHT (a 313×160px date box). */
+  .part-quick input[type='date'] { flex: 0 0 auto; }
+  .quick-label { font-size: 14px; font-weight: 600; }
+  .whoami .btn-sm { min-width: 44px; }
+
+  /* A claim's foot is a summary line: on a phone the per-part pills repeat
+     what "N waiting" already says and wrap the card to four or five rows. */
+  .claim-foot-parts { display: none; }
+
+  .ocr-review-card { padding: 14px 12px; }
+
+  /* Every small navigation target is at least 44x44px of hit area (the
+     final live review measured the language toggle at 40px wide, the back
+     link at 22px and the footer link at 20px high). */
+  .lang-toggle .chip { min-width: 44px; justify-content: center; }
+  .browse-back,
+  .shell-footer-links a,
+  .auth-privacy-link,
+  .shop-source a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  input[type='text'],
+  input[type='date'],
+  input[type='search'],
+  select,
+  textarea {
+    min-height: 44px;
+  }
+  .shell-footer { padding: 20px 16px; }
+}

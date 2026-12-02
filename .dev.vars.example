@@ -1,0 +1,40 @@
+# Copy to .dev.vars for `wrangler dev`. NEVER commit the real value.
+SESSION_SECRET=generate-with-openssl-rand-base64-32
+
+# INDEPENDENT secret keying guest recovery-key hashes (HMAC/HKDF). NOT
+# derived from SESSION_SECRET and never falling back to it — guest
+# create/recover/rotate fail closed without it. WARNING: setting or changing
+# this value DESTROYS every existing recovery key (accounts become
+# unrecoverable). Pick one value per environment and keep it stable.
+GUEST_RECOVERY_SECRET=generate-with-openssl-rand-base64-32
+
+# Turnstile guest-auth verification. These are Cloudflare's OFFICIAL test
+# keys (always pass); use your real pair in production. Guest endpoints are
+# fail-closed: without both values below — AND a non-empty hostname
+# allowlist — they return 503.
+# https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# REQUIRED hostname allowlist for siteverify responses (comma-separated,
+# lowercase). Empty disables guest auth entirely (503); tokens solved on any
+# other hostname are rejected 403.
+TURNSTILE_EXPECTED_HOSTNAMES=localhost,127.0.0.1
+
+# The rate limiting bindings (RATE_LIMIT_GUEST_*) come from wrangler.jsonc
+# and work in local dev without any vars.
+
+# Origin allowlist for CORS and the mutating-request Origin check (CSRF).
+# The vite dev server (npm run dev, :5173) proxies /api to wrangler dev
+# cross-origin, so mutations need the dev origin listed here. Empty =
+# same-origin only (correct for production, where the worker serves the SPA).
+PUBLIC_ORIGINS=http://localhost:5173
+
+# OPTIONAL — enables Datadog log forwarding from the worker. When set, the
+# worker batches query-stripped, PII-scrubbed NDJSON lines (sampled request
+# summaries + error context, src/worker/logging.ts) to the Datadog HTTP log
+# intake; empty/missing disables forwarding entirely (the logger is a no-op).
+# Documented secret: set per environment with `npx wrangler secret put
+# DD_API_KEY` in real deploys. The key itself is NEVER logged — it travels
+# only in the intake request's DD-API-KEY header.
+DD_API_KEY=

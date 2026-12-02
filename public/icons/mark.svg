@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">Alai Muearai</title>
+  <!-- ช่องว่างที่ช่วยกันเติม — the gap we fill together. A car whose front
+       panel has not arrived (drawn as an outline), and the owners, as dots,
+       coming in to fill it. Colours: car #F4F4F5, the missing part in amber
+       #D9A94E ("still waiting"), the community in green #4CC38A and peach
+       #E8A08A. scripts/build-icons.mjs swaps these for the light palette. -->
+  <path fill="#F4F4F5" d="
+    M7.5 42Q6.5 35.5 10 32.5L19 24.5Q21 22.5 24 22.5L37 22.5Q40.5 22.5 43 25.5L47 30.5L50 31.2L50.5 43.5L49.6 43.5A5.6 5.6 0 0 0 38.4 43.5L22.6 43.5A5.6 5.6 0 0 0 11.6 43.5L9.5 43.5Q7.5 43.5 7.5 42Z"/>
+  <circle cx="17.1" cy="43.5" r="3.5" fill="#F4F4F5"/>
+  <circle cx="44" cy="43.5" r="3.5" fill="#F4F4F5"/>
+  <!-- The panel that has not come yet. -->
+  <path fill="none" stroke="#D9A94E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="
+    M50 31.2L55 32Q60.4 33 60.4 37L60.4 39.5Q60.4 43.5 56 43.5L50.5 43.5"/>
+  <!-- The owners. -->
+  <circle cx="31" cy="16.8" r="1.7" fill="#4CC38A"/>
+  <circle cx="37.6" cy="13.6" r="2" fill="#4CC38A"/>
+  <circle cx="44.6" cy="12.4" r="2.3" fill="#E8A08A"/>
+  <circle cx="51.6" cy="14.6" r="2.6" fill="#4CC38A"/>
+  <circle cx="57.2" cy="20.6" r="3" fill="#4CC38A"/>
+</svg>

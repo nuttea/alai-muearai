@@ -1,0 +1,31 @@
+# Dependabot: dependency updates for npm packages and GitHub Actions.
+# Version-only updates arrive as pull requests, where CI and the Security
+# workflow check them. They never deploy on their own.
+#
+# Tags: security, dependencies, dependabot
+# Model: glm-5.4 (ZCode)
+# Related: security.yml, ci.yml, package.json
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    # Major versions (a new Vite or TypeScript major) are upgraded on purpose,
+    # by hand, with the whole suite run — never proposed automatically.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

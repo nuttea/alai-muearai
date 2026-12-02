@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The small-size mark: the same car, missing panel and owners with
+       fewer dots. The five-dot trail of mark.svg merges below 48px. -->
+  <path fill="#F4F4F5" d="
+    M3.75 21Q3.25 17.75 5 16.25L9.5 12.25Q10.5 11.25 12 11.25L18.5 11.25Q20.25 11.25 21.5 12.75L23.5 15.25L25 15.6L25.25 21.75L24.8 21.75A2.8 2.8 0 0 0 19.2 21.75L11.3 21.75A2.8 2.8 0 0 0 5.8 21.75L4.75 21.75Q3.75 21.75 3.75 21Z"/>
+  <circle cx="8.55" cy="21.75" r="1.75" fill="#F4F4F5"/>
+  <circle cx="22" cy="21.75" r="1.75" fill="#F4F4F5"/>
+  <path fill="none" stroke="#D9A94E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="
+    M25 15.6L27.5 16Q30.2 16.5 30.2 18.5L30.2 19.75Q30.2 21.75 28 21.75L25.25 21.75"/>
+  <circle cx="21.5" cy="6.6" r="1.5" fill="#E8A08A"/>
+  <circle cx="26" cy="5.4" r="1.7" fill="#4CC38A"/>
+  <circle cx="29.6" cy="9.6" r="1.8" fill="#4CC38A"/>
+</svg>

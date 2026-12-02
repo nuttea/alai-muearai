@@ -1,0 +1,15 @@
+# Issue routing · ช่องทาง
+# Tags: community, issue-forms
+# Model: glm-5.4 (ZCode)
+# Related: CONTRIBUTING.md, SECURITY.md, bug_report.yml, feature_request.yml
+blank_issues_enabled: false
+contact_links:
+  - name: "Security problem · ปัญหาด้านความปลอดภัย"
+    url: https://github.com/nuttea/alai-muearai/security/advisories/new
+    about: "Report it privately (Security tab → Report a vulnerability; see SECURITY.md) · ช่องโหว่กรุณาแจ้งแบบส่วนตัว ห้ามเปิด issue สาธารณะ"
+  - name: "How to contribute · วิธีช่วยพัฒนา"
+    url: https://github.com/nuttea/alai-muearai/blob/main/CONTRIBUTING.md
+    about: "Setup, checks to run, and the privacy rule for pull requests"
+  - name: "API and design notes · เอกสารเทคนิค"
+    url: https://github.com/nuttea/alai-muearai/blob/main/docs/api.md
+    about: "The Worker API contract; docs/decisions.md records why things are the way they are"

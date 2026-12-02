@@ -1,0 +1,21 @@
+-- Drivability during the repair: was the car still usable, undrivable
+-- (parked at home), or left parked at the Tesla service center while
+-- waiting for parts?
+--
+-- Semantics (mirrors loaner_car's unknown-is-null discipline):
+--   NULL                = not answered / unknown (every pre-existing row)
+--   'drivable'          = car still usable during the wait
+--   'not_drivable'      = car cannot be driven (parked at home etc.)
+--   'parked_at_service' = car left parked at the Tesla service center
+--
+-- TEXT column, no CHECK constraint (SQLite cannot add one via ALTER TABLE);
+-- the worker enforces the enum in code (src/worker/claims/schema.ts rejects
+-- anything else before a row is ever written). Personal-page only today:
+-- the value never appears in public stats.
+--
+-- Tags: d1, sqlite, backend, claims
+-- Model: glm-5.3-flash (ZCode)
+-- Related: migrations/0004_loaner_car.sql, src/worker/claims/schema.ts,
+--          src/client/costEstimate.ts
+
+ALTER TABLE claims ADD COLUMN car_usable TEXT;

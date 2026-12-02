@@ -1,0 +1,96 @@
+# Bug report · รายงานบั๊ก
+# Tags: community, issue-forms
+# Model: glm-5.4 (ZCode)
+# Related: CONTRIBUTING.md, SECURITY.md, feature_request.yml
+name: "บั๊ก · Bug report"
+description: "Something does not work as it should · บางอย่างทำงานไม่ถูกต้อง"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ขอบคุณที่ช่วยรายงาน · Thank you for helping.
+
+        **ห้ามแนบข้อมูลส่วนตัว** เลขตัวถัง (VIN), ป้ายทะเบียน, รหัสกู้คืน, เลขออเดอร์, หรือภาพหน้าจอที่ยังไม่ได้ปิดบัง
+        **Do not attach personal data**: no VIN, licence plate, recovery key, order number, or unredacted screenshot.
+        Security problems: please do not open a public issue — see SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "เกิดอะไรขึ้น · What happened?"
+      description: "Also what you expected to happen instead · และที่คุณคาดว่าควรเกิดขึ้น"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "ขั้นตอนที่ทำให้เกิดซ้ำ · Steps to reproduce"
+      placeholder: |
+        1. เปิดหน้า…
+        2. กด…
+      description: "What you pressed and what you saw · กดอะไร และเห็นอะไร"
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: "หน้าที่มีปัญหา · Where it happened"
+      options:
+        - "Insights / สถิติ"
+        - "Shops or part pages / หน้าร้านหรืออะไหล่"
+        - "Sign in / recovery key / เข้าสู่ระบบ"
+        - "Add or edit a claim / เพิ่มหรือแก้ไขเคลม"
+        - "Claim page (arrived, finished) / หน้าเคลม"
+        - "Account / delete account / บัญชี"
+        - "Other / อื่น ๆ"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: "อุปกรณ์ · Device"
+      options:
+        - "Phone / โทรศัพท์"
+        - "Computer / คอมพิวเตอร์"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: "ภาษาของหน้าจอ · UI language"
+      options:
+        - "ไทย"
+        - "English"
+    validations:
+      required: true
+  - type: dropdown
+    id: signed-in
+    attributes:
+      label: "สถานะการเข้าสู่ระบบ · Signed-in state"
+      options:
+        - "Signed in without an email (recovery key) / เข้าสู่ระบบด้วยรหัสกู้คืน"
+        - "Signed in with Google / เข้าสู่ระบบด้วย Google"
+        - "Signed out / ยังไม่เข้าสู่ระบบ"
+        - "Not sure / ไม่แน่ใจ"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: "เบราว์เซอร์หรือรุ่นโทรศัพท์ (ไม่บังคับ) · Browser or phone model (optional)"
+      placeholder: "เช่น Safari บน iPhone, Chrome บน Android"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "ภาพหน้าจอ (ไม่บังคับ) · Screenshots (optional)"
+      description: "Only with every identifying value removed or covered · ต้องปิดบังข้อมูลที่ระบุตัวตนหรือรถทุกจุดก่อนแนบ"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "ก่อนส่ง · Before you submit"
+      options:
+        - label: "ฉันลบข้อมูลส่วนตัวออกจากทุกอย่างที่แนบแล้ว (VIN, ป้ายทะเบียน, เลขออเดอร์, รหัสกู้คืน) — I have removed all personal information from everything I attached."
+          required: true
+        - label: "ฉันค้นหาแล้วว่ายังไม่มีใครรายงานเรื่องนี้ — I searched the existing issues for this problem."
+          required: true

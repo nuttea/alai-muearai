@@ -1,0 +1,266 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // TOP-LEVEL = the production Worker ("alai-muearai"), served by Cloudflare on
+  // workers.dev at https://alai-muearai.dd-labs.workers.dev (the first label
+  // of a workers.dev address IS the Worker name). Zone WAF rules do not apply
+  // to workers.dev: guest sign-in relies on Turnstile, the per-address rate
+  // limits and the global limiter only.
+  // A fully separate named dev environment lives under "env" → "dev" below
+  // (own Worker name, own D1 placeholder, own rate limits, workers.dev URL).
+  "name": "alai-muearai",
+  "workers_dev": true,
+  // THE deployable entry point, for the top level AND env.dev (CI asserts on
+  // exactly this value before deploying). It never accepts Cloudflare's
+  // official always-pass Turnstile TEST secret (503 captcha_not_configured).
+  // The local-test entry that does (src/worker/index.local-test.ts) is
+  // reached only by passing it to `wrangler dev` — see playwright.config.ts.
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+
+  // Cron Triggers → WorkerApp.scheduled (src/worker/app.ts): the daily
+  // retention cleanup that deletes sign-out revocation rows older than 31
+  // days (docs/api.md "Retention"). It used to run only when somebody logged
+  // out, so with no traffic there was no maximum. Low frequency on purpose:
+  // the rows are harmless opaque ids and the window is a maximum, not a
+  // deadline — a late run never revives a signed-out session. `triggers` is
+  // NOT inherited by named environments (verified wrangler 4 schema): env.dev
+  // re-declares the same schedule below.
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  },
+
+  // Static SPA served by Cloudflare's asset layer (run `npm run build` first —
+  // the `deploy` script already does). `run_worker_first` routes /api/* and
+  // /health to the Worker; every other path is served straight from dist/
+  // without invoking the Worker, and unknown paths fall back to the SPA shell
+  // (the hash router renders its not-found view). The Worker's legacy JSON 404
+  // for non-/api paths therefore becomes unreachable in production — that is
+  // expected. /health MUST be listed here: without it the SPA fallback would
+  // answer the probe with index.html and a 200 whatever the database does
+  // (src/worker/app.ts healthResponse, docs/runbook.md). No ASSETS binding: the Worker never reads assets itself.
+  // NOTE (verified wrangler 4 semantics): `assets` IS inherited by named
+  // environments, so env.dev serves its own copy of the same dist/ bundle.
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health"]
+  },
+
+  // Strict GLOBAL rate limiting for guest endpoints — Durable Object.
+  // Contract (coordinated via orchestrator): binding name GUEST_LIMIT_DO,
+  // class GuestRateLimitDO, SQLite storage, migration tag v1. The class lives
+  // in src/worker/auth/guest_limit_do.ts and IS re-exported from the
+  // entrypoint (src/worker/index.ts) — wrangler registers DO classes only
+  // when exported there (`wrangler deploy --dry-run` errors "not exported in
+  // your entrypoint" otherwise). The routes call it on every guest
+  // create/recover/rotate AFTER the per-colo bindings (auth/global_ratelimit.ts).
+  // The simple bindings below remain: the DO complements them (cheap
+  // per-colo shed before the strict global cap) and never replaces them.
+  // NOTE (verified wrangler 4 semantics): `durable_objects` is NOT inherited
+  // by named environments — env.dev MUST redefine it (and redefines the
+  // migrations for clarity; migrations are inherited in wrangler 4, but each
+  // environment is its own Worker, so it gets its own v1 migration).
+  "durable_objects": {
+    "bindings": [{ "name": "GUEST_LIMIT_DO", "class_name": "GuestRateLimitDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GuestRateLimitDO"] }],
+
+  // Workers Observability: worker console logs (incl. the error contexts from
+  // http.errorResponseFrom) visible in the Cloudflare dashboard. The trace
+  // settings below are NOT the way to switch tracing on here — see the
+  // privacy default. Verified against the installed wrangler 4 schema
+  // (wrangler/config-schema.json carries observability.traces +
+  // head_sampling_rate; wrangler 4.162.0).
+  // Verified wrangler 4 schema: `observability` is valid at BOTH the top
+  // level and inside a named environment, and NOT inherited — env.dev
+  // re-declares it below. This is separate from the Datadog log forwarding
+  // (DD_API_KEY secret + src/worker/logging.ts); see .dev.vars.example.
+  // PRIVACY DEFAULT for the production-shaped Worker (audited 2026-11-29):
+  //   - Native traces are NOT exported and must not be: no `destinations`
+  //     here, ever. Cloudflare records the full request URL (claim ids), the
+  //     device user-agent and the caller's city on the root span, and a
+  //     destination cannot redact attributes. Tracing is a DEV-ONLY aid
+  //     (env.dev, README "Datadog APM (traces)"); tests/worker/
+  //     observability.test.ts pins this block.
+  //   - Invocation logs are OFF: they store the client IP, GPS coordinates,
+  //     postal code, ISP and every request header per request in Cloudflare.
+  // What remains: this app's own structured logs (route templates, no ids,
+  // no IPs; src/worker/logging.ts), also forwarded to Datadog when the
+  // DD_API_KEY secret is set. env.dev keeps traces + invocation logs on:
+  // it only ever serves the owner's own test data.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "alai-muearai-db",
+      // Replace with the real id from: npx wrangler d1 create alai-muearai-db
+      "database_id": "b27dca79-25d0-493a-93c1-bbc8fb4db79f",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Guest-endpoint abuse protection layer 1. IMPORTANT (verified docs, 2026-11):
+  // "simple" is the ONLY mode; limits are approximate and PER CLOUDFLARE
+  // LOCATION (per colo), NOT a globally strict counter; period must be 10
+  // or 60 seconds. These bindings are one layer, not the whole control set:
+  // guest create/recover additionally REQUIRE Turnstile, every endpoint
+  // fails CLOSED (503) when a binding is missing or erroring, and strict
+  // global limiting is the GUEST_LIMIT_DO Durable Object above (plus a
+  // zone-level WAF rule — see docs/api.md "Abuse protection" for launch).
+  "ratelimits": [
+    // POST /api/auth/guest — account creation, per IP per location.
+    { "name": "RATE_LIMIT_GUEST_CREATE", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    // POST /api/auth/guest/recover — key recovery attempts, per IP per location.
+    { "name": "RATE_LIMIT_GUEST_RECOVER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    // POST /api/auth/guest/rotate — per account, per location.
+    { "name": "RATE_LIMIT_GUEST_ROTATE", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "vars": {
+    // Google OAuth Web client id — REQUIRED. Replace via `wrangler secret put` is not
+    // needed (client id is public); set it here or via [env.production.vars].
+    // Same Google web client as dev (decided 2026-12-01). Its authorized
+    // JavaScript origins must include https://alai-muearai.dd-labs.workers.dev.
+    "GOOGLE_CLIENT_ID": "719738730047-eoj55s5sr880t06d3ks4qigjkji13jm0.apps.googleusercontent.com",
+    // Comma-separated lowercase admin emails. Empty disables moderation.
+    // Moderators: Google accounts with these exact (lowercase) addresses.
+    "ADMIN_EMAILS": "nuttea@gmail.com,nuttee.ji@thaimooc.ac.th",
+    "SESSION_TTL_DAYS": "30",
+    // Public origin allowlist for CORS. Empty = same-origin only (recommended).
+    "PUBLIC_ORIGINS": "",
+    // Turnstile SITE key (public, rendered by the SPA for guest create/recover).
+    // Guest auth is FAIL-CLOSED: unless BOTH this and TURNSTILE_SECRET_KEY are
+    // set, the guest endpoints answer 503 captcha_not_configured.
+    // Public site key of the production Turnstile widget "alai-muearai"
+    // (hostname alai-muearai.dd-labs.workers.dev). The secret is a Worker secret.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGbAXCnRHLraugvN",
+    // Hostnames allowed in siteverify responses (comma-separated, lowercase).
+    // REQUIRED, not launch-optional: an EMPTY allowlist hard-disables guest
+    // auth (503 captcha_not_configured); tokens solved on any other hostname
+    // are rejected 403 (anti-clone-domain token reuse). Set to the real
+    // production hostname(s) at deploy time.
+    // The production hostname. The Turnstile widget must list it too.
+    // workers.dev gets no zone WAF; add a Custom Domain later if that is needed.
+    "TURNSTILE_EXPECTED_HOSTNAMES": "alai-muearai.dd-labs.workers.dev",
+  },
+  // Secrets (never here — `npx wrangler secret put <NAME>`, per environment):
+  //   SESSION_SECRET         HMAC key for session cookies (openssl rand -base64 32)
+  //   GUEST_RECOVERY_SECRET  INDEPENDENT keying for guest recovery-key hashes
+  //                          (openssl rand -base64 32). NOT derived from
+  //                          SESSION_SECRET, no fallback. WARNING: setting or
+  //                          changing it DESTROYS every existing recovery key —
+  //                          set ONCE before the first guest account exists.
+  //   TURNSTILE_SECRET_KEY   Turnstile server verification secret
+  //   DD_API_KEY             OPTIONAL — Datadog log forwarding intake key
+  //                          (src/worker/logging.ts). Empty/absent disables
+  //                          forwarding; the key is NEVER written to a log
+  //                          line (header-only).
+  // Local dev: see .dev.vars.example (Turnstile has official test keys) and
+  // the README "Development" runbook for the two local modes and env.dev.
+
+  // -------------------------------------------------------------------------
+  // NAMED DEV ENVIRONMENT — isolated sandbox, deployed/started with:
+  //   npx wrangler deploy --env dev   /   npx wrangler dev --env dev
+  // It is a DIFFERENT Worker (alai-muearai-api-dev) on a workers.dev URL with
+  // its own D1 database and its own rate-limit budgets. NEVER point it at
+  // production data or secrets. Var maps are NOT merged with the top level —
+  // the dev "vars" below is the dev Worker's COMPLETE var set.
+  //
+  // PLACEHOLDERS — nothing here provisions anything. Before the FIRST REMOTE
+  // dev deploy:
+  //   1. D1:  npx wrangler d1 create alai-muearai-db-dev  → paste database_id.
+  //      (Local dev — `wrangler dev`, `npm run db:local` — uses the local
+  //      simulator and works fine with the placeholder id.)
+  //   2. Secrets, per environment (dev values are disposable; the REAL
+  //      secrets belong only to the top-level production Worker):
+  //        npx wrangler secret put SESSION_SECRET --env dev
+  //        npx wrangler secret put GUEST_RECOVERY_SECRET --env dev
+  //            (set ONCE; changing it destroys every dev recovery key)
+  //        npx wrangler secret put TURNSTILE_SECRET_KEY --env dev
+  //            Use a real Turnstile widget secret for any public dev hostname.
+  //            Permissive test keys are for local testing only — and the
+  //            official always-pass TEST SECRET is refused by the deployed
+  //            Worker outright (503 captcha_not_configured); it works only
+  //            under the local-test entry point the Playwright suite starts.
+  //   3. TURNSTILE_EXPECTED_HOSTNAMES: add the deployed dev workers.dev
+  //      hostname (lowercase, comma-separated) once known — until then tokens
+  //      from the remote dev Worker are rejected 403; an empty list fail-closes 503.
+  "env": {
+    "dev": {
+      "name": "alai-muearai-api-dev",
+      "workers_dev": true,
+      // Inherited from the top level (assets + D1 migrations_dir semantics):
+      // same dist/ bundle, same /api/* routing. Redefined pieces below are the
+      // ones that MUST differ or that wrangler does not inherit.
+      "durable_objects": {
+        "bindings": [{ "name": "GUEST_LIMIT_DO", "class_name": "GuestRateLimitDO" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GuestRateLimitDO"] }],
+      // Not inherited from the top level: the same daily retention cleanup
+      // (see the top-level `triggers`).
+      "triggers": {
+        "crons": ["17 3 * * *"]
+      },
+      // Not inherited from the top level (verified schema) — re-declared so
+      // the dev Worker gets dashboard log visibility and OTel trace export
+      // (→ Datadog APM via the Observability destination below). This is the
+      // ONLY block that may carry a traces destination: it serves the
+      // owner's own test data. Never copy it to the top level.
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 1.0,
+          // Dashboard-created Observability destination (OTLP → Datadog,
+          // DD-API-KEY header). Must exist in the dashboard before deploy.
+          "destinations": ["datadog-otlp"]
+        }
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "alai-muearai-db-dev",
+          "database_id": "6848d3a2-8fb9-4598-8ad5-aaf4c6917a60",
+          "migrations_dir": "migrations"
+        }
+      ],
+      // Relaxed vs production so repeated manual create/recover/rotate testing
+      // does not trip 429s mid-flow. Same honest semantics as production:
+      // "simple" mode only, approximate PER-COLO counts, period 10 or 60 s,
+      // fail-closed (503) when a binding is missing or erroring, and still
+      // only layer 1 behind GUEST_LIMIT_DO.
+      "ratelimits": [
+        { "name": "RATE_LIMIT_GUEST_CREATE", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+        { "name": "RATE_LIMIT_GUEST_RECOVER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
+        { "name": "RATE_LIMIT_GUEST_ROTATE", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } }
+      ],
+      "vars": {
+        // Dev Google OAuth web client (a throwaway client, or the production
+        // client id with the dev origin added to its authorized origins).
+        "GOOGLE_CLIENT_ID": "719738730047-eoj55s5sr880t06d3ks4qigjkji13jm0.apps.googleusercontent.com",
+        "ADMIN_EMAILS": "nuttea@gmail.com,nuttee.ji@thaimooc.ac.th",
+        "SESSION_TTL_DAYS": "30",
+        "PUBLIC_ORIGINS": "",
+        // Real widget (alai-muearai-dev), non-interactive mode.
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGKvNQfIZ2TKjVJG",
+        // The deployed dev hostname must be present; localhost kept for
+        // `wrangler dev --env dev` parity.
+        "TURNSTILE_EXPECTED_HOSTNAMES": "localhost,127.0.0.1,alai-muearai-api-dev.dd-labs.workers.dev",
+        // Datadog unified service tagging for the dev Worker: every forwarded
+        // log line carries env/version (src/worker/logging.ts via
+        // getConfig().ddEnv/ddVersion). DD_GIT_COMMIT_SHA is deliberately NOT
+        // a var here — it is injected at deploy time (`git rev-parse HEAD`,
+        // package.json "deploy"; README "Datadog APM (traces)" for the
+        // tagging scheme).
+        "DD_ENV": "dev",
+        "DD_VERSION": "0.1.0-dev.1",
+        // Dev-only opt-in: serves real computeStats() aggregates over the
+        // mock-seeded dev D1. NEVER set on the production (top-level) Worker.
+        "STATS_ENABLED": "true"
+      }
+    }
+  }
+}
